@@ -1,0 +1,14 @@
+# Runtime deps excluding torch/torchvision.
+# Install the right torch build with: python install.py
+# Plain `pip install -r requirements.txt` will NOT pick CUDA/MPS for you.
+
+setuptools>=68,<82
+datasets>=2.18
+tensorboard>=2.14
+matplotlib>=3.8
+numpy>=1.26
+pydantic>=2.0
+pyyaml>=6.0
+typer>=0.12
+rich>=13.0
+tqdm>=4.66

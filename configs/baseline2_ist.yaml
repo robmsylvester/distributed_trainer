@@ -1,0 +1,44 @@
+# Baseline 2 — Independent Subnetwork Training on CIFAR-10
+experiment:
+  name: baseline2_cifar10_ist
+  strategy: ist
+  seed: 42
+  output_dir: ./runs
+  device: auto
+
+data:
+  name: cifar10
+  root: ./data
+  batch_size: 128
+  num_workers: 2
+  download: true
+  # Optional smoke-test caps (comment out for full runs):
+  # max_train_samples: 2048
+  # max_val_samples: 512
+
+model:
+  name: simple_cnn
+  num_classes: 10
+  hidden_dim: 256
+  dropout: 0.1
+  in_channels: 3
+
+optim:
+  name: sgd
+  lr: 0.1
+  momentum: 0.9
+  weight_decay: 5.0e-4
+
+train:
+  epochs: 10
+  log_every: 50
+  grad_probe_every: 100
+  eval_every_epochs: 1
+  max_grad_norm: null
+  checkpoint_every_epochs: 1
+
+ist:
+  num_workers: 4
+  subnet_fraction: 0.5
+  local_steps: 10
+  seed: 42

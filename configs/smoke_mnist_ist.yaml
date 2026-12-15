@@ -1,0 +1,41 @@
+# Fast local smoke config for IST (MNIST + small caps)
+experiment:
+  name: smoke_mnist_ist
+  strategy: ist
+  seed: 0
+  output_dir: ./runs
+  device: auto
+
+data:
+  name: mnist
+  root: ./data
+  batch_size: 64
+  num_workers: 0
+  download: true
+  max_train_samples: 1024
+  max_val_samples: 256
+
+model:
+  name: mlp
+  num_classes: 10
+  hidden_dim: 128
+  dropout: 0.0
+  in_channels: 1
+
+optim:
+  name: adam
+  lr: 1.0e-3
+  weight_decay: 0.0
+
+train:
+  epochs: 1
+  log_every: 20
+  grad_probe_every: 50
+  eval_every_epochs: 1
+  checkpoint_every_epochs: 1
+
+ist:
+  num_workers: 2
+  subnet_fraction: 0.5
+  local_steps: 5
+  seed: 0

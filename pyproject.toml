@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "distributed-trainer"
+version = "0.1.0"
+description = "Baselines for full-network SGD and Independent Subnetwork Training (IST)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Rob Sylvester" }]
+dependencies = [
+    # torch / torchvision are intentionally NOT listed here.
+    # Use `python install.py` so the host gets CUDA (Win/Linux NVIDIA),
+    # MPS (macOS Apple Silicon), or CPU — see distributed_trainer.bootstrap.
+    "setuptools>=68,<82",
+    "datasets>=2.18",
+    "tensorboard>=2.14",
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "pydantic>=2.0",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "rich>=13.0",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+# CPU-only fallback if you bypass install.py (not recommended on NVIDIA hosts).
+cpu = [
+    "torch>=2.2",
+    "torchvision>=0.17",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.4",
+    "mypy>=1.10",
+]
+
+[project.scripts]
+dtrain = "distributed_trainer.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["distributed_trainer*"]
+# Ship the root installer alongside source checkouts; not needed as package data.
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
