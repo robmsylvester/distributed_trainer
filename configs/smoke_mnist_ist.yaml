@@ -30,7 +30,7 @@ optim:
 train:
   epochs: 1
   log_every: 20
-  grad_probe_every: 50
+  grad_probe_every: 10
   eval_every_epochs: 1
   checkpoint_every_epochs: 1
 

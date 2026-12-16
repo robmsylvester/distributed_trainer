@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from torch import nn
+
 from distributed_trainer.config.schema import TrainJobConfig
 from distributed_trainer.data.base import DataBundle
 from distributed_trainer.device import DeviceInfo
 from distributed_trainer.training.base_trainer import BaseTrainer
 from distributed_trainer.training.full_sgd import FullSGDTrainer
 from distributed_trainer.training.ist import ISTTrainer
-from torch import nn
 
 _TRAINER_MAP: dict[str, type[BaseTrainer]] = {
     "full_sgd": FullSGDTrainer,

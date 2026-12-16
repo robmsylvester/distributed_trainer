@@ -39,6 +39,8 @@ train:
 
 ist:
   num_workers: 4
-  subnet_fraction: 0.5
+  # subnet_fraction defaults to 1 / num_workers (disjoint partition).
+  # Larger values make subnetworks overlap.
   local_steps: 10
   seed: 42
+  rescale: true

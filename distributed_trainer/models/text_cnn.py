@@ -36,7 +36,7 @@ class TextCNN(ClassificationModel):
         conv_out = num_filters * len(kernel_sizes)
         self.fc1 = nn.Linear(conv_out, hidden_dim)
         self.fc2 = nn.Linear(hidden_dim, num_classes)
-        self.ist_width_layers: tuple[nn.Linear, ...] = (self.fc1,)
+        self.ist_layer_pairs: tuple[tuple[nn.Linear, nn.Linear], ...] = ((self.fc1, self.fc2),)
 
     def forward(
         self,

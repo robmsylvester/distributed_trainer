@@ -44,8 +44,8 @@ class SimpleCNN(ClassificationModel):
         self.drop = nn.Dropout(dropout)
         self.fc2 = nn.Linear(hidden_dim, num_classes)
 
-        # Layers whose *output* width IST may partition.
-        self.ist_width_layers: tuple[nn.Linear, ...] = (self.fc1,)
+        # (producer, consumer) pairs whose hidden units IST partitions.
+        self.ist_layer_pairs: tuple[tuple[nn.Linear, nn.Linear], ...] = ((self.fc1, self.fc2),)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         """Forward pass.
@@ -81,7 +81,10 @@ class MLPClassifier(ClassificationModel):
         self.fc3 = nn.Linear(hidden_dim, num_classes)
         self.act = nn.ReLU(inplace=True)
         self.drop = nn.Dropout(dropout)
-        self.ist_width_layers: tuple[nn.Linear, ...] = (self.fc1, self.fc2)
+        self.ist_layer_pairs: tuple[tuple[nn.Linear, nn.Linear], ...] = (
+            (self.fc1, self.fc2),
+            (self.fc2, self.fc3),
+        )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = self.flatten(x)

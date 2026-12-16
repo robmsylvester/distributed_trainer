@@ -8,8 +8,25 @@ from torch import nn
 from distributed_trainer.metrics.gradient import (
     GradientProbe,
     flatten_grads,
+    flatten_params,
     gradient_cosine_alignment,
+    update_alignment,
 )
+
+
+def test_update_alignment_scores_a_gradient_step_as_one() -> None:
+    before = torch.tensor([1.0, -2.0, 0.5])
+    grad = torch.tensor([0.3, 0.1, -0.4])
+    assert abs(update_alignment(before, before - 0.1 * grad, grad) - 1.0) < 1e-5
+    assert abs(update_alignment(before, before + 0.1 * grad, grad) + 1.0) < 1e-5
+
+
+def test_flatten_params_returns_a_copy() -> None:
+    model = nn.Linear(3, 2)
+    flat = flatten_params(model.parameters())
+    with torch.no_grad():
+        model.weight.add_(1.0)
+    assert not torch.equal(flat, flatten_params(model.parameters()))
 
 
 def test_identical_grads_align() -> None:

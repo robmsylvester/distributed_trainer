@@ -222,10 +222,10 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Project artifacts
-data/
-runs/
-outputs/
+# Project artifacts (anchored so the distributed_trainer/data package is still tracked)
+/data/
+/runs/
+/outputs/
 *.ckpt
 *.pt
 *.pth

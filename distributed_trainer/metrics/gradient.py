@@ -25,6 +25,28 @@ def flatten_grads(parameters: Iterable[nn.Parameter]) -> torch.Tensor:
     return torch.cat(chunks)
 
 
+def flatten_params(parameters: Iterable[nn.Parameter]) -> torch.Tensor:
+    """Concatenate parameter values into a single detached 1-D vector (a copy)."""
+    chunks = [param.detach().reshape(-1) for param in parameters]
+    if not chunks:
+        return torch.zeros(0)
+    return torch.cat(chunks).clone()
+
+
+def update_alignment(
+    params_before: torch.Tensor,
+    params_after: torch.Tensor,
+    reference_grad: torch.Tensor,
+) -> float:
+    """Cosine between the descent direction actually taken and ``reference_grad``.
+
+    The applied update is ``params_after - params_before``; descent moves
+    against the gradient, so a perfect full-gradient step scores ``1.0``.
+    """
+    descent = params_before - params_after
+    return gradient_cosine_alignment(descent, reference_grad)
+
+
 def gradient_global_norm(parameters: Iterable[nn.Parameter]) -> float:
     """L2 norm of the concatenated gradient vector."""
     flat = flatten_grads(parameters)
@@ -47,13 +69,12 @@ def gradient_cosine_alignment(grad_a: torch.Tensor, grad_b: torch.Tensor) -> flo
 
 @dataclass
 class GradientProbe:
-    """Compare a candidate gradient estimate against the true full-network grad.
+    """Compare a model's current ``.grad`` tensors against a reference gradient.
 
-    Typical IST usage:
-      1. Compute true grads on a probe batch with the full model.
-      2. Snapshot ``true = probe.snapshot(model)``.
-      3. Zero grads, run the worker / subnet forward-backward.
-      4. ``alignment = probe.alignment(model, true)``.
+    Usage:
+      1. Backpropagate the reference loss and ``ref = probe.snapshot(model)``.
+      2. Zero grads and backpropagate the candidate loss.
+      3. ``alignment = probe.alignment(model, ref)``.
     """
 
     def snapshot(self, model: nn.Module) -> torch.Tensor:

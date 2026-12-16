@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 
 class ExperimentConfig(BaseModel):
@@ -61,8 +61,30 @@ class TrainConfig(BaseModel):
     """Training loop cadence and logging."""
 
     epochs: int = Field(default=10, ge=1)
-    log_every: int = Field(default=50, ge=1)
-    grad_probe_every: int = Field(default=100, ge=1)
+    log_every: int = Field(
+        default=50,
+        ge=1,
+        description="Log running train metrics every N optimizer steps.",
+    )
+    grad_probe_every: int = Field(
+        default=100,
+        ge=1,
+        description="Probe gradient alignment every N optimizer steps (counted across workers).",
+    )
+    grad_probe_batches: int = Field(
+        default=4,
+        ge=1,
+        description="Mini-batches averaged into the reference full-network gradient.",
+    )
+    update_window_steps: int | None = Field(
+        default=None,
+        ge=1,
+        description=(
+            "Full-SGD optimizer steps per update-alignment window. Defaults to "
+            "ist.num_workers * ist.local_steps so the window sees the same number "
+            "of samples as one IST round."
+        ),
+    )
     eval_every_epochs: int = Field(default=1, ge=1)
     max_grad_norm: float | None = Field(default=None, gt=0.0)
     checkpoint_every_epochs: int = Field(default=1, ge=1)
@@ -71,22 +93,42 @@ class TrainConfig(BaseModel):
 class ISTConfig(BaseModel):
     """Independent Subnetwork Training hyperparameters.
 
-    Workers each receive a random disjoint partition of hidden units
-    (fraction ``subnet_fraction`` of width), train for ``local_steps``
-    SGD iterations, then parameters are written back into the global model
-    and a new partition is drawn.
+    Each round, the hidden units of every partitioned layer are randomly split
+    across ``num_workers``. Every worker starts from the same snapshot of the
+    global model, trains its subnetwork for ``local_steps`` optimizer steps with
+    a freshly initialised optimizer, and the results are merged: partitioned
+    weights come from the worker(s) that owned them, shared weights are averaged.
     """
 
     num_workers: int = Field(default=4, ge=1)
-    subnet_fraction: float = Field(
-        default=0.5,
+    subnet_fraction: float | None = Field(
+        default=None,
         gt=0.0,
         le=1.0,
-        description="Fraction of hidden units kept per layer in each subnet.",
+        description=(
+            "Fraction of hidden units kept per layer in each subnet. Defaults to "
+            "1 / num_workers (a disjoint partition). Values above that make "
+            "subnetworks overlap."
+        ),
     )
     local_steps: int = Field(default=10, ge=1)
     seed: int = 42
-    sync_batchnorm_stats: bool = False
+    rescale: bool = Field(
+        default=True,
+        description="Scale kept activations by width / kept (inverted-dropout style).",
+    )
+
+    @property
+    def resolved_subnet_fraction(self) -> float:
+        """``subnet_fraction`` with the ``1 / num_workers`` default applied."""
+        if self.subnet_fraction is None:
+            return 1.0 / self.num_workers
+        return self.subnet_fraction
+
+    @property
+    def batches_per_round(self) -> int:
+        """Mini-batches consumed by one IST round across all workers."""
+        return self.num_workers * self.local_steps
 
 
 class TrainJobConfig(BaseModel):
@@ -99,10 +141,12 @@ class TrainJobConfig(BaseModel):
     train: TrainConfig = Field(default_factory=TrainConfig)
     ist: ISTConfig = Field(default_factory=ISTConfig)
 
-    @field_validator("experiment")
-    @classmethod
-    def _validate_strategy_fields(cls, experiment: ExperimentConfig) -> ExperimentConfig:
-        return experiment
+    @property
+    def resolved_update_window_steps(self) -> int:
+        """Full-SGD update-alignment window, matched to one IST round by default."""
+        if self.train.update_window_steps is not None:
+            return self.train.update_window_steps
+        return self.ist.batches_per_round
 
     def run_dir(self) -> Path:
         """Directory for this experiment's logs and checkpoints."""

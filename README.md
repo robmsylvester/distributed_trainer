@@ -14,7 +14,8 @@ Later experiment slots (KD, synthetic gradients, curvature critics) can plug int
 - PyTorch training with automatic CUDA / MPS / CPU device selection
 - Image + text dataset downloaders (CIFAR-10, MNIST, Fashion-MNIST, AG News, IMDB, …)
 - Local metric & gradient visualization via **TensorBoard** (+ optional matplotlib dumps)
-- Gradient alignment tracking (cosine similarity of estimated vs. full gradients)
+- Gradient alignment tracking (cosine similarity of applied updates vs. full gradients)
+- Metrics indexed by samples seen, optimizer steps, and synchronisation rounds
 - Pydantic-validated YAML configs and a Typer CLI
 
 ## Install
@@ -125,18 +126,62 @@ train:
 
 ist:                          # used when strategy == ist
   num_workers: 4
-  subnet_fraction: 0.5
+  # subnet_fraction: 0.25     # defaults to 1 / num_workers (disjoint partition)
   local_steps: 10
   seed: 42
+  rescale: true
 ```
+
+## How Baseline 2 (IST) works
+
+Workers are simulated one after another on a single GPU, but each behaves as
+if it ran on its own machine. Every round:
+
+1. Hidden units of each IST layer pair (declared per model via
+   `ist_layer_pairs`) are randomly partitioned across workers.
+2. The global model is snapshotted.
+3. Each worker restores the snapshot, builds a **fresh optimizer**, and trains
+   its subnetwork for `local_steps` steps. Kept activations are scaled by
+   `width / kept` so the reassembled network sees the same input magnitude.
+4. Results are merged: a worker's hidden-unit rows (and the matching input
+   columns of the next layer) come from that worker; shared parameters
+   (conv features, classifier bias, …) and BatchNorm statistics are averaged.
+
+An IST epoch consumes the same number of training samples as a full-SGD epoch.
+
+## Training budgets
+
+Strategies spend compute differently, so every metric is logged against three
+budgets:
+
+| Budget | Full SGD | IST |
+|---|---|---|
+| `samples_seen` | batch size per step | summed across workers |
+| `optimizer_steps` | 1 per step | summed across workers |
+| `rounds` (synchronisations) | 1 per step | 1 per partition/train/merge cycle |
+
+TensorBoard's default x-axis is optimizer steps; the same tags are repeated
+under `by_samples/` and `by_rounds/`. Every logged value is also appended with
+all three counters to `runs/<name>/metrics.jsonl` for offline analysis.
 
 ## Metrics & gradients
 
 During training the logger records:
 
-- `train/loss`, `train/accuracy`, `val/loss`, `val/accuracy`
-- `grad/global_norm`, per-parameter group norms
-- `grad/alignment` — cosine similarity between a probe estimate and the true full-network gradient (especially relevant for IST)
+- `train/step_loss`, `train/step_accuracy`, `epoch/train_*`, `val/loss`, `val/accuracy`
+- `grad/global_norm` and per-parameter gradient histograms
+- `grad/round_update_alignment` — cosine between the update actually applied
+  and the full-network gradient at the starting weights. For IST that is the
+  merged round update; for full SGD it is the net update over
+  `train.update_window_steps` steps (default: `ist.num_workers * ist.local_steps`,
+  i.e. the samples of one IST round), so the two are directly comparable.
+- `grad/minibatch_alignment` (full SGD only) — one mini-batch gradient vs. the
+  reference gradient: the noise floor of ordinary SGD.
+
+The reference gradient averages `train.grad_probe_batches` batches drawn from a
+dedicated loader. Probing restores BatchNorm buffers and RNG state, so turning
+it on or off does not change training. Probes fire every
+`train.grad_probe_every` optimizer steps.
 
 Open TensorBoard on `./runs` to inspect scalars and gradient histograms.
 

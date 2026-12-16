@@ -2,9 +2,57 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Iterator
 
 import torch
+from torch.utils.data import DataLoader
+
+
+class RepeatingLoader:
+    """Iterate a DataLoader forever, starting a fresh pass whenever one ends.
+
+    Each new pass calls ``iter(loader)`` again, so a shuffling loader reshuffles
+    every pass (unlike ``itertools.cycle``, which caches and replays the first
+    pass and holds it all in memory).
+    """
+
+    def __init__(self, loader: DataLoader) -> None:
+        self.loader = loader
+        self._iterator: Iterator[Any] = iter(loader)
+
+    def __iter__(self) -> RepeatingLoader:
+        return self
+
+    def __next__(self) -> Any:
+        try:
+            return next(self._iterator)
+        except StopIteration:
+            self._iterator = iter(self.loader)
+            return next(self._iterator)
+
+
+def make_probe_loader(loader: DataLoader, *, seed: int) -> DataLoader:
+    """Build an independently shuffled view of ``loader``'s dataset for probes.
+
+    Probe batches come from their own seeded sampler so that probing never
+    shifts the order in which the training loader visits data.
+    """
+    generator = torch.Generator()
+    generator.manual_seed(seed)
+    return DataLoader(
+        loader.dataset,
+        batch_size=loader.batch_size,
+        shuffle=True,
+        generator=generator,
+        collate_fn=loader.collate_fn,
+        num_workers=0,
+    )
+
+
+def batch_size_of(batch: Any, *, modality: str) -> int:
+    """Number of examples in a loader batch."""
+    _, labels = unpack_batch(batch, modality=modality)
+    return int(labels.size(0))
 
 
 def move_batch_to_device(batch: Any, device: torch.device) -> Any:
